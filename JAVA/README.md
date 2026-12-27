@@ -4,16 +4,16 @@ Este README documenta o processo básico para iniciar um projeto em Java 17, uti
 
 A proposta é construir uma base sólida para criar classes, desenvolver métodos, organizar pacotes, compilar arquivos `.java` e executar aplicações Java sem depender de uma JDK instalada diretamente na máquina. <br />
 
-Todo o ambiente Java será executado dentro de containers Docker, utilizando a distribuição Eclipse Temurin da OpenJDK 17. Em vez de repetir comandos `docker run` longos, criamos um único container, entramos nele com `docker exec` e trabalhamos lá dentro, como em um projeto Node.js. <br />
+Todo o ambiente Java será executado dentro de containers Docker, utilizando a distribuição Eclipse Temurin da OpenJDK 17. Em vez de repetir comandos `docker run` longos, criamos uma imagem e um único container de desenvolvimento, entramos nele e trabalhamos lá dentro, como em um projeto Node.js. <br />
 
 **Pré-requisitos:** Linux Mint 22.3 (ou outra distribuição Linux), Docker Engine, Terminal / Shell (Bash) e editor de código (VS Code, por exemplo). Não é necessário instalar Java, JDK, JRE, `javac` ou Maven diretamente no sistema operacional.
 
 # <strong>SUMÁRIO</strong>
 - ## [1 - PREPARANDO O AMBIENTE JAVA](#1---preparando-o-ambiente-java)
-    - #### [1.1 - Baixar a imagem Java 17](#11---baixar-a-imagem-java-17)
-    - #### [1.2 - Criar a pasta do projeto](#12---criar-a-pasta-do-projeto)
-    - #### [1.3 - Criar o container de desenvolvimento](#13---criar-o-container-de-desenvolvimento)
-    - #### [1.4 - Entrar no container](#14---entrar-no-container)
+    - #### [1.1 - Criar a pasta do projeto](#11---criar-a-pasta-do-projeto)
+    - #### [1.2 - Criar o Dockerfile](#12---criar-o-dockerfile)
+    - #### [1.3 - Construir a imagem de desenvolvimento](#13---construir-a-imagem-de-desenvolvimento)
+    - #### [1.4 - Criar o container e entrar nele](#14---criar-o-container-e-entrar-nele)
     - #### [1.5 - Verificar Java, compilador e Maven](#15---verificar-java-compilador-e-maven)
     - #### [1.6 - Rotina com o container](#16---rotina-com-o-container)
 
@@ -32,20 +32,10 @@ Todo o ambiente Java será executado dentro de containers Docker, utilizando a d
     - #### [4.3 - Consumir classes: importação e iteração](#43---consumir-classes-importação-e-iteração)
     - #### [4.4 - Rodar tudo com um comando (Maven)](#44---rodar-tudo-com-um-comando-maven)
 
-- ## [5 - JAVA COM DOCKER](#5---java-com-docker)
-    - #### [5.1 - Criar o Dockerfile](#51---criar-o-dockerfile)
-    - #### [5.2 - Entendendo o Dockerfile](#52---entendendo-o-dockerfile)
-    - #### [5.3 - Criar o `.dockerignore`](#53---criar-o-dockerignore)
-
-- ## [6 - EXECUTANDO O PROJETO COM DOCKER](#6---executando-o-projeto-com-docker)
-    - #### [6.1 - Construir a imagem](#61---construir-a-imagem)
-    - #### [6.2 - Rodar o container](#62---rodar-o-container)
-    - #### [6.3 - Imagem de produção x terminal de desenvolvimento](#63---imagem-de-produção-x-terminal-de-desenvolvimento)
-
-- ## [7 - ESTRUTURA FINAL DO PROJETO](#7---estrutura-final-do-projeto)
-    - #### [7.1 - Árvore de diretórios e `.gitignore`](#71---árvore-de-diretórios-e-gitignore)
-    - #### [7.2 - Conceitos importantes desta etapa](#72---conceitos-importantes-desta-etapa)
-    - #### [7.3 - Comparação com o Node.js](#73---comparação-com-o-nodejs)
+- ## [5 - ESTRUTURA FINAL DO PROJETO](#5---estrutura-final-do-projeto)
+    - #### [5.1 - Árvore de diretórios e `.gitignore`](#51---árvore-de-diretórios-e-gitignore)
+    - #### [5.2 - Conceitos importantes desta etapa](#52---conceitos-importantes-desta-etapa)
+    - #### [5.3 - Comparação com o Node.js](#53---comparação-com-o-nodejs)
 
 <br />
 <hr>
@@ -53,62 +43,50 @@ Todo o ambiente Java será executado dentro de containers Docker, utilizando a d
 
 ## <strong>1 - PREPARANDO O AMBIENTE JAVA</strong>
 
-Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos criar **um container de desenvolvimento**, mantê-lo e entrar nele sempre que formos programar.
+Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos criar uma imagem de desenvolvimento e **um único container**, que usaremos sempre que formos programar.
 
-- ### <strong>1.1 - Baixar a imagem Java 17</strong>
-    A imagem `maven:3.9-eclipse-temurin-17` já traz Linux, OpenJDK 17 (Eclipse Temurin), o compilador `javac`, a JVM e o Maven:
-
-    ```sh
-    docker pull maven:3.9-eclipse-temurin-17
-    ```
-
-- ### <strong>1.2 - Criar a pasta do projeto</strong>
-    A pasta precisa existir antes do container, pois será compartilhada com ele:
+- ### <strong>1.1 - Criar a pasta do projeto</strong>
 
     ```sh
-    mkdir -p my_java_project/.m2 && cd my_java_project
+    mkdir my_java_project && cd my_java_project
     ```
 
-    A pasta `.m2/` guardará o cache do Maven.
-
-- ### <strong>1.3 - Criar o container de desenvolvimento</strong>
-    Execute **uma única vez**, dentro de `my_java_project`:
+- ### <strong>1.2 - Criar o Dockerfile</strong>
+    Crie o arquivo `Dockerfile` na raiz do projeto:
 
     ```sh
-    docker run -d --init \
-        --name java-dev \
-        -u "$(id -u):$(id -g)" \
-        -v "$(pwd)":/app \
-        -v "$(pwd)/.m2":/var/maven/.m2 \
-        -e MAVEN_CONFIG=/var/maven/.m2 \
-        -e MAVEN_OPTS=-Duser.home=/var/maven \
-        -p 127.0.0.1:8080:8080 \
-        -w /app \
-        maven:3.9-eclipse-temurin-17 \
-        sleep infinity
+    touch Dockerfile
     ```
 
-    | Opção | Para que serve |
-    | :--- | :--- |
-    | `-d` | Deixa o container rodando em segundo plano. |
-    | `--init` | Permite que o container pare rapidamente. |
-    | `--name java-dev` | Dá um nome fixo, usado nos próximos comandos. |
-    | `-u` | Faz os arquivos criados pertencerem ao seu usuário. |
-    | `-v` | Compartilha as pastas do seu computador com o container. |
-    | `-e` | Indica ao Maven onde guardar o cache. |
-    | `-p` | Reserva a porta 8080 para o Spring Boot no futuro. |
-    | `-w /app` | Define a pasta inicial. |
-    | `sleep infinity` | Mantém o container ligado, esperando você entrar. |
+    ```dockerfile
+    # my_java_project/Dockerfile
 
-    > Se a porta 8080 já estiver em uso, troque por `-p 127.0.0.1:8081:8080`. Se o comando falhar depois de criar o container, remova-o com `docker rm java-dev` antes de tentar de novo.
+    FROM maven:3.9-eclipse-temurin-17
+    WORKDIR /app
+    CMD ["bash"]
+    ```
 
-- ### <strong>1.4 - Entrar no container</strong>
+    - `FROM`: parte de uma imagem que já tem Linux, OpenJDK 17 (Eclipse Temurin), `javac`, JVM e Maven.
+    - `WORKDIR`: define `/app` como pasta inicial.
+    - `CMD`: abre o `bash` quando o container inicia.
+
+- ### <strong>1.3 - Construir a imagem de desenvolvimento</strong>
+    Execute uma única vez (o ponto final faz parte do comando). A imagem base é baixada automaticamente:
 
     ```sh
-    docker exec -it java-dev bash
+    docker build -t java-dev .
     ```
 
-    O prompt `I have no name!@container_id:/app$` é normal: seu UID não existe no `/etc/passwd` do container, e isso não afeta a execução.
+- ### <strong>1.4 - Criar o container e entrar nele</strong>
+    Também uma única vez, dentro de `my_java_project`:
+
+    ```sh
+    docker run -it --name java-dev -v "$(pwd)":/app java-dev
+    ```
+
+    - `-it`: abre um terminal interativo.
+    - `--name java-dev`: dá um nome fixo ao container.
+    - `-v "$(pwd)":/app`: faz a pasta atual do computador aparecer como `/app` dentro do container.
 
 - ### <strong>1.5 - Verificar Java, compilador e Maven</strong>
     Já dentro do container:
@@ -119,19 +97,22 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
     mvn -version     # build e dependências (usado a partir da etapa 4.4)
     ```
 
-    Os três devem indicar o Java 17. Para sair, digite `exit`. O container continua ligado.
+    Os três devem indicar o Java 17. Para sair, digite `exit`. Como o `bash` é o processo principal do container, encerrá-lo desliga o container, mas não o apaga.
 
 - ### <strong>1.6 - Rotina com o container</strong>
     Estes comandos são executados no Linux Mint:
 
     | Quando | Comando |
     | :--- | :--- |
-    | Começar a programar (ex.: após reiniciar o computador) | `docker start java-dev` |
-    | Entrar no terminal Java | `docker exec -it java-dev bash` |
-    | Desligar o container | `docker stop java-dev` |
+    | Ligar e entrar no container | `docker start -ai java-dev` |
+    | Abrir um segundo terminal (com o container ligado) | `docker exec -it java-dev bash` |
     | Apagar o container | `docker rm -f java-dev` |
 
-    Seu código fica na pasta do computador, então apagar o container não apaga o projeto. Portas e pastas compartilhadas são definidas na criação: para mudá-las, ou se mover o projeto de lugar, apague o container e repita a etapa 1.3.
+    Seu código fica na pasta do computador, então apagar o container não apaga o projeto. Se apagar o container ou mover o projeto de lugar, repita a etapa 1.4.
+
+    As dependências e os plugins baixados pelo Maven ficam dentro do container: `exit` e `docker start` os preservam, mas `docker rm` os apaga, e o Maven precisará baixá-los novamente. A imagem `java-dev` continua disponível.
+
+    > Os arquivos gerados dentro do container (como `out/` e `target/`) pertencem ao `root`. Somente se houver problema de permissão, execute `sudo chown -R $USER: .` na pasta do projeto.
 
 <br />
 
@@ -156,7 +137,7 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
     ```
 
 - ### <strong>2.2 - Criar a primeira classe Java</strong>
-    **Onde digitar cada comando:** crie e edite arquivos no Linux Mint (terminal ou editor). Compile e execute dentro do container.
+    **Onde digitar cada comando:** crie e edite arquivos no Linux Mint (terminal ou editor), na pasta do projeto. Compile e execute dentro do container.
 
     Crie o arquivo `Hello.java` dentro do pacote `app`:
 
@@ -168,7 +149,7 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
 
     ```text
     my_java_project/
-    ├── .m2/
+    ├── Dockerfile
     └── src/
         └── main/
             └── java/
@@ -397,9 +378,9 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
 
     ```xml
     <?xml version="1.0" encoding="UTF-8"?>
-    <project xmlns="[http://maven.apache.org/POM/4.0.0](http://maven.apache.org/POM/4.0.0)"
-             xmlns:xsi="[http://www.w3.org/2001/XMLSchema-instance](http://www.w3.org/2001/XMLSchema-instance)"
-             xsi:schemaLocation="[http://maven.apache.org/POM/4.0.0](http://maven.apache.org/POM/4.0.0) [https://maven.apache.org/xsd/maven-4.0.0.xsd](https://maven.apache.org/xsd/maven-4.0.0.xsd)">
+    <project xmlns="http://maven.apache.org/POM/4.0.0"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
         <modelVersion>4.0.0</modelVersion>
 
         <groupId>app</groupId>
@@ -440,96 +421,21 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
     mvn -q -Dexec.mainClass=app.Hello
     ```
 
-    A primeira execução precisa de internet e demora mais, pois o Maven baixa os plugins para `.m2/`. O bytecode agora é gerado em `target/classes/`, e a pasta `out/` pode ser apagada (`rm -rf out`).
+    A primeira execução precisa de internet e demora mais, pois o Maven baixa os plugins, que ficam guardados dentro do container. O bytecode agora é gerado em `target/classes/`, e a pasta `out/` pode ser apagada de dentro do container (`rm -rf out`).
 
     Não há recarga automática: depois de salvar uma alteração, rode `mvn -q` novamente. Se renomear ou apagar classes, use `mvn -q clean compile exec:java`.
 
 <br />
 
-## <strong>5 - JAVA COM DOCKER</strong>
+## <strong>5 - ESTRUTURA FINAL DO PROJETO</strong>
 
-- ### <strong>5.1 - Criar o Dockerfile</strong>
-    Na raiz do projeto, crie o `Dockerfile`:
-
-    ```sh
-    touch Dockerfile
-    ```
-
-    ```dockerfile
-    # my_java_project/Dockerfile
-
-    FROM eclipse-temurin:17-jdk
-
-    WORKDIR /app
-
-    COPY src ./src
-
-    RUN mkdir -p out && javac -d out $(find src/main/java -name "*.java")
-
-    CMD ["java", "-cp", "out", "app.Loop"]
-    ```
-
-- ### <strong>5.2 - Entendendo o Dockerfile</strong>
-    - `FROM eclipse-temurin:17-jdk`: usa diretamente a imagem JDK 17 sem o Maven, tornando a imagem final mais enxuta já que o build utiliza apenas `javac`.
-    - `WORKDIR /app`: define `/app` como diretório de trabalho dentro do container.
-    - `COPY src ./src`: copia o código-fonte do host para `/app/src`.
-    - `RUN mkdir -p out && javac ...`: compila todas as classes `.java` para `/app/out` durante o build da imagem.
-    - `CMD ["java", "-cp", "out", "app.Loop"]`: define o comando padrão executado ao iniciar o container.
-
-- ### <strong>5.3 - Criar o `.dockerignore`</strong>
-    Evita copiar artefatos compilados localmente e metadados do Git para o contexto de build:
-
-    ```sh
-    touch .dockerignore
-    ```
-
-    ```dockerignore
-    .m2
-    target
-    out
-    *.class
-    .git
-    .gitignore
-    ```
-
-<br />
-
-## <strong>6 - EXECUTANDO O PROJETO COM DOCKER</strong>
-
-- ### <strong>6.1 - Construir a imagem</strong>
-    Cria a imagem `my_java_project` a partir do `Dockerfile` no diretório atual (`.`):
-
-    ```sh
-    docker build -t my_java_project .
-    ```
-
-- ### <strong>6.2 - Rodar o container</strong>
-    Executa a aplicação empacotada e remove o container ao finalizar (`--rm`):
-
-    ```sh
-    docker run --rm my_java_project
-    ```
-
-- ### <strong>6.3 - Imagem de produção x terminal de desenvolvimento</strong>
-    | Situação | Comando | Reconstrói a imagem? |
-    | :--- | :--- | :--- |
-    | Desenvolvendo no dia a dia | `docker exec -it java-dev bash` e depois `mvn -q` | Não |
-    | Empacotando para entregar | `docker build` e `docker run` | Sim, a cada alteração |
-
-    O container `java-dev` enxerga a sua pasta, então as alterações feitas no editor aparecem na hora. O `Dockerfile` copia o código para dentro da imagem.
-
-<br />
-
-## <strong>7 - ESTRUTURA FINAL DO PROJETO</strong>
-
-- ### <strong>7.1 - Árvore de diretórios e `.gitignore`</strong>
+- ### <strong>5.1 - Árvore de diretórios e `.gitignore`</strong>
     Organização completa dos arquivos ao final desta etapa:
 
     ```text
     my_java_project/
-    ├── .dockerignore
-    ├── .m2/              (cache do Maven)
-    ├── Dockerfile
+    ├── .gitignore
+    ├── Dockerfile        (ambiente de desenvolvimento)
     ├── pom.xml
     ├── src/
     │   └── main/
@@ -547,12 +453,11 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
     Se usar Git, crie um `.gitignore` para não versionar arquivos gerados:
 
     ```gitignore
-    .m2/
     target/
     out/
     ```
 
-- ### <strong>7.2 - Conceitos importantes desta etapa</strong>
+- ### <strong>5.2 - Conceitos importantes desta etapa</strong>
 
     | Conceito | Significado |
     | :--- | :--- |
@@ -566,13 +471,13 @@ Como utilizaremos Docker, não precisamos instalar a JDK no Linux Mint. Vamos cr
     | **`main()`** | Ponto de entrada da aplicação Java. |
     | **Maven** | Ferramenta de gerenciamento de dependências e build. |
 
-- ### <strong>7.3 - Comparação com o Node.js</strong>
-    Comandos executados dentro do container. São equivalências aproximadas:
+- ### <strong>5.3 - Comparação com o Node.js</strong>
+    Comandos executados dentro do container. São equivalências conceituais: o `pom.xml` também configura o build, o `~/.m2/` é compartilhado entre projetos (no computador ou container em que o Maven roda) e o `mvn compile` executa outras etapas além de compilar.
 
     | Node.js | Java | O que faz |
     | :--- | :--- | :--- |
     | `package.json` | `pom.xml` | Descreve o projeto e as dependências. |
-    | `node_modules/` | `.m2/` | Guarda as dependências baixadas. |
+    | `node_modules/` | `~/.m2/` (no container) | Guarda as dependências baixadas. |
     | `npm install` | `mvn dependency:resolve` | Baixa as dependências do `pom.xml`. |
     | `npm run dev` | `mvn -q` | Compila e executa (sem recarga automática). |
     | `npx tsc` | `mvn compile` | Apenas compila. |
